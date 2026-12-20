@@ -11,10 +11,6 @@ application:
       enable: false
       port: 8082
       max_concurrent_streams: 100
-    static:
-      enable: false
-      port: 8081
-      path: ""
   monitor:
     prometheus:
       enable: false      # Enable prometheus client
