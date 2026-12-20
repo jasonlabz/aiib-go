@@ -37,6 +37,7 @@ func TestController_Register_ReturnsReadinessEnvelope(t *testing.T) {
 	assertSuccessEnvelope(t, response, "ready")
 }
 
+// 失败时按语义状态码响应：探针只认 HTTP 状态码，恒为 200 无法表达故障。
 func TestController_Register_AdaptsServiceFailure(t *testing.T) {
 	router, healthService := newHealthCheckRouter(t)
 	serviceErr := errors.New("health dependency unavailable")
@@ -46,8 +47,8 @@ func TestController_Register_AdaptsServiceFailure(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusInternalServerError)
 	}
 
 	var payload struct {

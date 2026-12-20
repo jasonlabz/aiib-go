@@ -24,7 +24,11 @@ import (
 	"github.com/jasonlabz/generate-example-project/common/resource"
 )
 
+// requestBodyMaxLen 是请求 / 响应体写入日志的体积上限（字节）。
 const requestBodyMaxLen = 204800
+
+// credentialMask 替换 panic 请求转储中凭证头的值。
+const credentialMask = "***"
 
 type humaBodyLog struct {
 	gin.ResponseWriter
@@ -35,8 +39,11 @@ func (bl *humaBodyLog) Header() http.Header {
 	return bl.ResponseWriter.Header()
 }
 
+// Write 复制响应体用于日志；只保留前 requestBodyMaxLen 字节，大文件下载不会被整体缓存在内存里。
 func (bl *humaBodyLog) Write(b []byte) (int, error) {
-	_, _ = bl.body.Write(b)
+	if remaining := requestBodyMaxLen - bl.body.Len(); remaining > 0 {
+		_, _ = bl.body.Write(b[:min(len(b), remaining)])
+	}
 	return bl.ResponseWriter.Write(b)
 }
 
@@ -192,11 +199,13 @@ func HumaRequestMiddleware(opts ...HumaOption) func(ctx huma.Context, next func(
 			ctx.SetHeader(consts.HeaderRequestID, traceID)
 		}
 
+		// 只读取日志上限内的字节（多读 1 字节供 logBytes 标记截断），其余字节不进内存，
+		// 通过 MultiReader 原样交还给 handler。
 		var requestBodyBytes []byte
 		if ginContext.Request.Body != nil {
-			requestBodyBytes, _ = io.ReadAll(ginContext.Request.Body)
+			requestBodyBytes, _ = io.ReadAll(io.LimitReader(ginContext.Request.Body, requestBodyMaxLen+1))
 		}
-		ginContext.Request.Body = io.NopCloser(bytes.NewBuffer(requestBodyBytes))
+		ginContext.Request.Body = io.NopCloser(io.MultiReader(bytes.NewReader(requestBodyBytes), ginContext.Request.Body))
 
 		bodyLog := &humaBodyLog{
 			body:           bytes.NewBufferString(""),
@@ -210,6 +219,8 @@ func HumaRequestMiddleware(opts ...HumaOption) func(ctx huma.Context, next func(
 
 		start := time.Now()
 		logger := humaLogger()
+		// 请求体原样记录，不做脱敏：解析再序列化在大请求体上的开销不可忽略。
+		// 含敏感信息的接口不要让请求体进入日志采集范围。
 		logger.Info(requestContext, "\t[GIN] request",
 			log.String("proto", ctx.Version().Proto),
 			log.String("client_ip", ginContext.ClientIP()),
@@ -311,7 +322,15 @@ func humaClientIP(ctx huma.Context) string {
 
 func humaRequestDump(ctx huma.Context, ginContext *gin.Context) []byte {
 	if ginContext != nil && ginContext.Request != nil {
-		requestDump, _ := httputil.DumpRequest(ginContext.Request, false)
+		// 克隆请求后掩码凭证头：panic 时的请求转储不能把 Authorization / Cookie 明文写进日志。
+		// 只在 panic 时执行，不在正常请求路径上。
+		request := ginContext.Request.Clone(ginContext.Request.Context())
+		for _, name := range []string{"Authorization", "Cookie"} {
+			if len(request.Header.Values(name)) > 0 {
+				request.Header.Set(name, credentialMask)
+			}
+		}
+		requestDump, _ := httputil.DumpRequest(request, false)
 		return requestDump
 	}
 	requestURL := ctx.URL()

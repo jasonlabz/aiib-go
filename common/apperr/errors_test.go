@@ -16,6 +16,7 @@ func TestCatalogUsesTemplateNineDigitCodes(t *testing.T) {
 		DependencyUnavailable,
 		Internal,
 		RateLimited,
+		MethodNotAllowed,
 	}
 	seen := make(map[int]struct{}, len(specs))
 	for _, spec := range specs {
@@ -39,6 +40,9 @@ func TestForHTTPStatusReturnsPublicContract(t *testing.T) {
 	}
 	if got := ForHTTPStatus(http.StatusInternalServerError); got != Internal {
 		t.Fatalf("internal spec = %#v, want %#v", got, Internal)
+	}
+	if got := ForHTTPStatus(http.StatusMethodNotAllowed); got != MethodNotAllowed {
+		t.Fatalf("method not allowed spec = %#v, want %#v", got, MethodNotAllowed)
 	}
 }
 

@@ -4,6 +4,7 @@ package humax
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -72,10 +73,24 @@ func Result[T any](version string, data T, err error) (*Output[T], error) {
 // Wrap 把「返回 data 的 handler」包装成 Huma handler，自动用 Envelope 加壳。
 // controller 的 handler 只产出业务数据，信封统一由 humax 封装。
 func Wrap[I, T any](version string, handler func(context.Context, *I) (T, error)) func(context.Context, *I) (*Output[T], error) {
+	return wrap(version, handler, mapError)
+}
+
+// WrapStatus 与 Wrap 相同，唯一区别是失败时按错误的语义 HTTP 状态码响应，而不是恒为 HTTP 200。
+// 供健康检查等只认状态码的调用方使用：负载均衡与容器探针不看响应体，恒为 200 的信封无法表达故障。
+// 响应体仍是统一的 Envelope，code/message 与 Wrap 完全一致。
+func WrapStatus[I, T any](version string, handler func(context.Context, *I) (T, error)) func(context.Context, *I) (*Output[T], error) {
+	return wrap(version, handler, func(ctx context.Context, version string, err error) error {
+		notifyErrorReporter(ctx, err)
+		return WithStatus(version, err)
+	})
+}
+
+func wrap[I, T any](version string, handler func(context.Context, *I) (T, error), onError func(context.Context, string, error) error) func(context.Context, *I) (*Output[T], error) {
 	return func(ctx context.Context, in *I) (*Output[T], error) {
 		item, err := handler(ctx, in)
 		if err != nil {
-			return nil, mapError(ctx, version, err)
+			return nil, onError(ctx, version, err)
 		}
 		return Success(version, zeroIfNil(item)), nil
 	}
@@ -333,6 +348,26 @@ func FromError(version string, err error) huma.StatusError {
 // with the internal-error code whose semantic status is 500.
 func MapError(version string, err error) error {
 	return FromError(version, err)
+}
+
+// WithStatus 把错误映射为「按语义状态码响应」的信封。
+// 响应体与 FromError 完全一致，只有 HTTP 状态码取错误在目录中登记的语义状态。
+func WithStatus(version string, err error) huma.StatusError {
+	mapped := FromError(version, err)
+	shared, ok := mapped.(*httpError)
+	if !ok {
+		return mapped
+	}
+	return &httpError{Envelope: shared.Envelope, status: resolveStatus(shared), cause: shared.cause}
+}
+
+// WriteError 把目录错误以统一信封写出，并按其语义 HTTP 状态码响应。
+// 供不经过 huma handler 的响应使用（如 gin 的 NoRoute / NoMethod）：路由层面的失败
+// 属于 HTTP 语义，调用方依赖状态码判断，不能像业务错误那样恒为 HTTP 200。
+func WriteError(w http.ResponseWriter, version string, spec apperr.Spec) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(spec.HTTPStatus)
+	_ = json.NewEncoder(w).Encode(NewError(version, []any{}, spec.Code(), spec.Message(), ""))
 }
 
 // ConfigureHumaErrorFactory makes Huma input errors use the shared envelope.

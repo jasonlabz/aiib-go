@@ -15,7 +15,7 @@ run:
   timeout: 3m
   # 目标 Go 版本。golangci-lint 自身构建版本必须 >= 此处配置，否则会报：
   # "the Go language version used to build golangci-lint is lower than the targeted Go version"。
-  go: "1.25"
+  go: "1.26"
 
 linters:
   # default: none + 显式 enable 列表：避免 golangci-lint 版本升级引入新 linter 后

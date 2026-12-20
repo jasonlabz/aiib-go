@@ -22,7 +22,7 @@ application:
       scrape_interval: "15s"  # 添加采集间隔
     pprof:
       enable: false  # Enable PProf tool
-      port: 8080
+      port: 8083    # 独立端口（无鉴权，不要与业务端口相同）
       enabled_endpoints: ["goroutine", "heap"]  # 指定启用的端点
 datasource:
   # 未配置外部数据库时，项目默认使用内置 SQLite 内存库。

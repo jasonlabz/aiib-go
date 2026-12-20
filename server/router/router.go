@@ -23,6 +23,8 @@ import (
 	_middleware "github.com/jasonlabz/potato/middleware"
 
 	"github.com/jasonlabz/generate-example-project/bootstrap"
+	"github.com/jasonlabz/generate-example-project/common/apperr"
+	"github.com/jasonlabz/generate-example-project/common/consts"
 	"github.com/jasonlabz/generate-example-project/common/humax"
 	"github.com/jasonlabz/generate-example-project/server/middleware"
 )
@@ -42,6 +44,16 @@ func InitApiRouter() (*gin.Engine, error) {
 	// 注意：gin 中间件作用于整个 gin.Engine；huma 中间件（huma.Middlewares）
 	// 则通过 huma.Group.UseMiddleware 按组挂载（见 registerBaseAPI 签名）。
 	router.Use(_middleware.RecoveryLog(true))
+
+	// 未匹配路由 / 方法也返回统一信封（而非 gin 的纯文本），并保留 404 / 405 语义：
+	// 路由层面失败靠状态码判断，不能像业务错误那样恒为 HTTP 200。
+	router.HandleMethodNotAllowed = true
+	router.NoRoute(func(ctx *gin.Context) {
+		humax.WriteError(ctx.Writer, consts.APIVersionV1, apperr.NotFound)
+	})
+	router.NoMethod(func(ctx *gin.Context) {
+		humax.WriteError(ctx.Writer, consts.APIVersionV1, apperr.MethodNotAllowed)
+	})
 
 	// huma 配置：huma.DefaultConfig(serviceName, "v1") 已设置
 	// Info.Title（服务名）与 Info.Version（"v1"），以下按需补充。

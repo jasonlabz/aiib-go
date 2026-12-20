@@ -1,10 +1,12 @@
 package middleware
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -210,4 +212,51 @@ func TestHumaRequestMiddleware_SkipsHiddenOperations(t *testing.T) {
 func stringValue(ctx context.Context, key string) string {
 	value, _ := ctx.Value(key).(string)
 	return value
+}
+
+func TestHumaRequestMiddleware_LargeBodyReachesHandlerIntact(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	api := humagin.New(router, huma.DefaultConfig("test", "v1"))
+	api.UseMiddleware(SetHumaContext(), HumaRequestMiddleware())
+
+	type echoInput struct {
+		Body struct {
+			Payload string `json:"payload"`
+		}
+	}
+	type echoOutput struct {
+		Body struct {
+			Length int `json:"length"`
+		}
+	}
+	huma.Post(api, "/echo", func(_ context.Context, in *echoInput) (*echoOutput, error) {
+		return &echoOutput{Body: struct {
+			Length int `json:"length"`
+		}{Length: len(in.Body.Payload)}}, nil
+	})
+
+	// 请求体超过日志上限时，中间件只应少记录，不能截断 handler 收到的内容。
+	payload := strings.Repeat("a", requestBodyMaxLen+4096)
+	body, err := json.Marshal(map[string]string{"payload": payload})
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/echo", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	var response struct {
+		Length int `json:"length"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if response.Length != len(payload) {
+		t.Fatalf("handler received %d bytes, want %d", response.Length, len(payload))
+	}
 }

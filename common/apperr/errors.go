@@ -51,9 +51,10 @@ var (
 	DependencyUnavailable = define(100007001, http.StatusServiceUnavailable, "依赖服务暂不可用，请稍后重试")
 	Internal              = define(100008001, http.StatusInternalServerError, "服务内部错误")
 	RateLimited           = define(100009001, http.StatusTooManyRequests, "请求过于频繁，请稍后重试")
+	MethodNotAllowed      = define(100010001, http.StatusMethodNotAllowed, "请求方法不支持")
 
 	byCode = index(InvalidRequest, Unauthenticated, Forbidden, NotFound, Conflict,
-		BusinessRule, DependencyUnavailable, Internal, RateLimited)
+		BusinessRule, DependencyUnavailable, Internal, RateLimited, MethodNotAllowed)
 )
 
 func define(code, status int, message string) Spec {
@@ -96,6 +97,8 @@ func ForHTTPStatus(status int) Spec {
 		return Spec{HTTPStatus: http.StatusUnprocessableEntity, base: InvalidRequest.base}
 	case http.StatusTooManyRequests:
 		return RateLimited
+	case http.StatusMethodNotAllowed:
+		return MethodNotAllowed
 	default:
 		if status >= http.StatusInternalServerError {
 			return Internal

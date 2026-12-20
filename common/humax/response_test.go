@@ -628,3 +628,77 @@ func TestConfigureHumaErrorFactory_UsesEnvelopeForOpenAPIErrorSchema(t *testing.
 		t.Fatalf("payload = %#v, want shared error envelope", payload)
 	}
 }
+
+func TestWrapStatus_ReturnsSemanticStatusWithEnvelope(t *testing.T) {
+	_, err := humax.WrapStatus("v1", func(context.Context, *struct{}) (*struct{}, error) {
+		return nil, errors.New("boom")
+	})(context.Background(), &struct{}{})
+	assertStatusError(t, err, http.StatusInternalServerError, apperr.Internal)
+}
+
+// 业务错误同样按语义状态码响应：WrapStatus 下的失败一律「状态码即语义」。
+func TestWrapStatus_ReturnsSemanticStatusForBusinessError(t *testing.T) {
+	_, err := humax.WrapStatus("v1", func(context.Context, *struct{}) (*struct{}, error) {
+		return nil, apperr.NotFound.WithMessage("用户不存在")
+	})(context.Background(), &struct{}{})
+	assertStatusError(t, err, http.StatusNotFound, apperr.NotFound)
+}
+
+func TestWrapStatus_PassesThroughSingleItem(t *testing.T) {
+	out, err := humax.WrapStatus("v1", func(context.Context, *struct{}) (map[string]any, error) {
+		return map[string]any{"id": 1}, nil
+	})(context.Background(), &struct{}{})
+	if err != nil {
+		t.Fatalf("wrap status: %v", err)
+	}
+	assertDataJSON(t, out.Body, `{"id":1}`)
+}
+
+func TestWriteError_UsesEnvelopeWithSemanticStatus(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	humax.WriteError(recorder, "v1", apperr.MethodNotAllowed)
+
+	if recorder.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusMethodNotAllowed)
+	}
+	if contentType := recorder.Header().Get("Content-Type"); contentType != "application/json" {
+		t.Fatalf("content type = %q, want application/json", contentType)
+	}
+	var payload struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Version string `json:"version"`
+		Data    []any  `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if payload.Code != apperr.MethodNotAllowed.Code() ||
+		payload.Message != apperr.MethodNotAllowed.Message() ||
+		payload.Version != "v1" || payload.Data == nil {
+		t.Fatalf("payload = %#v, want %s envelope for v1", payload, apperr.MethodNotAllowed.Message())
+	}
+}
+
+func assertStatusError(t *testing.T, err error, status int, spec apperr.Spec) {
+	t.Helper()
+
+	var statusErr huma.StatusError
+	if !errors.As(err, &statusErr) {
+		t.Fatalf("error = %#v, want huma.StatusError", err)
+	}
+	if statusErr.GetStatus() != status {
+		t.Fatalf("status = %d, want %d", statusErr.GetStatus(), status)
+	}
+	encoded, marshalErr := json.Marshal(statusErr)
+	if marshalErr != nil {
+		t.Fatalf("marshal status error: %v", marshalErr)
+	}
+	var payload map[string]any
+	if unmarshalErr := json.Unmarshal(encoded, &payload); unmarshalErr != nil {
+		t.Fatalf("unmarshal status error: %v", unmarshalErr)
+	}
+	if payload["code"] != float64(spec.Code()) || payload["message"] == "" {
+		t.Fatalf("payload = %#v, want non-empty envelope of %d", payload, spec.Code())
+	}
+}

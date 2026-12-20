@@ -62,7 +62,7 @@ func main() {
 
 	// receive quit signal, ready to exit
 	quit := make(chan os.Signal, 1)
-	pprofSrv := startPProfServer(r, serverConfig, quit)
+	pprofSrv := startPProfServer(serverConfig, quit)
 	grpcSrv, grpcLis := startGRPCServer(serverConfig, quit)
 
 	// start program
@@ -133,13 +133,14 @@ func startHTTPServer(router *gin.Engine, c *bootstrap.Config, quit chan os.Signa
 	return srv
 }
 
-func startPProfServer(router *gin.Engine, c *bootstrap.Config, quit chan os.Signal) *http.Server {
+// startPProfServer 在独立端口启动 pprof。
+// pprof 不挂到业务路由：它没有任何鉴权，只能通过独立端口对外暴露，由网络策略控制访问。
+func startPProfServer(c *bootstrap.Config, quit chan os.Signal) *http.Server {
 	pprofConf := c.GetPProfConfig()
 	if !pprofConf.Enable {
 		return nil
 	}
 
-	router.GET("/debug/pprof/*any", gin.WrapH(http.DefaultServeMux))
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", pprofConf.Port), Handler: nil}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

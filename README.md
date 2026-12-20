@@ -19,7 +19,7 @@ go run main.go
 
 - Knife4j 文档 UI（调试模式）：`http://127.0.0.1:<port>/<服务名>/doc.html`
 - OpenAPI 3.0 文档：`http://127.0.0.1:<port>/<服务名>/v3/api-docs`
-- 示例接口：`GET http://127.0.0.1:<port>/<服务名>/health-check`
+- 示例接口：`GET http://127.0.0.1:<port>/health-check`（根级探针，依赖失败时返回 HTTP 500）
 
 > 构建打包用 `make all`（Linux / macOS / WSL / Git Bash）：编译 + 单测 + 打包到 `output/`。
 > `webroot/` 是前端产物占位目录，为空时构建与启动都会自动跳过前端部分。

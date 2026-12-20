@@ -10,6 +10,8 @@
 | `PaginationOutput[T]` | 带分页元数据的成功响应 | 分页 `@Success` 返回结构 |
 | `Error` | 统一错误响应（error + StatusError） | `@Failure` + 错误结构 |
 | `Wrap` / `WrapList` / `WrapPage` | 将 Controller handler 适配为统一信封 | 列表 / 单值 / 分页接口 |
+| `WrapStatus` / `WithStatus` | 同 `Wrap` / `FromError`，但失败时按语义状态码响应（供探针等只认状态码的调用方） | `@Failure` |
+| `WriteError` | 把目录错误以统一信封直接写入响应（供 gin 的 NoRoute / NoMethod） | `@Failure` |
 | `Success[T]` | 构造成功响应 | — |
 | `BusinessError` | 协议层面的预期失败（参数合法但组合不支持） | 业务/参数错误 |
 | `FromError` / `MapError` | 把 service 错误映射为统一错误响应 | `@Failure` |
@@ -73,6 +75,8 @@ handler 返回 `(*huma.StreamResponse, error)`。
 - Huma 参数校验由 `ConfigureHumaErrorFactory` 转为 HTTP 200 + code 100001001。
   参数具体原因写入 `message`，供前端直接展示。
 - 所有错误响应均使用 HTTP 200；只有内部错误固定为 `服务内部错误`，不泄漏内部 cause。
+- 两类例外按语义状态码响应，响应体仍是统一信封：健康检查等探针接口用 `WrapStatus`
+  （探针只看状态码）；未匹配的路由 / 方法由 `WriteError` 返回 404 / 405。
 
 ### message 与 err_trace 的分工
 

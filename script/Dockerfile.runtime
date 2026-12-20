@@ -4,7 +4,7 @@
 #   docker build -f script/Dockerfile.runtime -t runtime-go:bookworm .
 # 或直接执行 script/build-runtime.sh。
 #
-# BASE_IMAGE 的 glibc 不得低于编译环境（编译镜像是 golang:1.25-bookworm），
+# BASE_IMAGE 的 glibc 不得低于编译环境（编译镜像是 golang:1.26-bookworm），
 # 否则二进制运行时报 GLIBC_2.xx not found。
 # 用 slim 底座 + 显式装需要的包，比完整版小且内容可控。
 ARG BASE_IMAGE=docker.1ms.run/library/debian:bookworm-slim

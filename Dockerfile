@@ -14,7 +14,7 @@
 #
 # ARG 必须写在文件最开头，夹在两个 FROM 之间不生效。
 # 内网环境可把两个镜像 ARG 的默认值改成私有仓库等价镜像。
-ARG BUILDER_IMAGE=docker.1ms.run/library/golang:1.25-bookworm
+ARG BUILDER_IMAGE=docker.1ms.run/library/golang:1.26-bookworm
 # 运行基础镜像：预装在 script/Dockerfile.runtime（通用发行版 + vi/tail/curl/ps/netstat/ping/dig/less），
 # 一次构建长期复用，业务镜像不再每次 apt-get install。首次使用前执行 ./script/build-runtime.sh
 ARG BACKEND_RUNTIME_IMAGE=runtime-go:bookworm
@@ -32,7 +32,7 @@ COPY . .
 ARG COMPILE=true
 
 # 只跑编译/打包，不跑 all：all 里含 test，容器内按需裁剪。
-# Go 版本与 go.mod、.golangci.yml 中的 1.25 保持一致；CGO_ENABLED 沿用镜像默认(1)，
+# Go 版本与 go.mod、.golangci.yml 中的 1.26 保持一致；CGO_ENABLED 沿用镜像默认(1)，
 # 因 sqlite 驱动需要 cgo，且编译/运行镜像同为 debian 系可保证 libc 一致。
 RUN if [ "${COMPILE}" = "true" ]; then \
         make -f Makefile build frontend package; \
